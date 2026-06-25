@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+@layer base {
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: #0a0f1e;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #root {
+    min-height: 100vh;
+  }
+
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: #0f172a; }
+  ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+}
+
+@layer utilities {
+  .card {
+    background: #0f172a;
+    border: 1px solid #1e293b;
+    border-radius: 12px;
+  }
+  .card-hover {
+    background: #0f172a;
+    border: 1px solid #1e293b;
+    border-radius: 12px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .card-hover:hover {
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 1px #3b82f620;
+  }
+
+  .grade-A { color: #34d399; }
+  .grade-B { color: #a3e635; }
+  .grade-C { color: #fbbf24; }
+  .grade-D { color: #fb923c; }
+  .grade-F { color: #f87171; }
+
+  .severity-critical { color: #f87171; }
+  .severity-high    { color: #fb923c; }
+  .severity-medium  { color: #fbbf24; }
+  .severity-low     { color: #34d399; }
+  .severity-info    { color: #60a5fa; }
+
+  .badge-critical { background: #450a0a; color: #f87171; border: 1px solid #7f1d1d; }
+  .badge-high     { background: #431407; color: #fb923c; border: 1px solid #7c2d12; }
+  .badge-medium   { background: #422006; color: #fbbf24; border: 1px solid #78350f; }
+  .badge-low      { background: #052e16; color: #34d399; border: 1px solid #14532d; }
+  .badge-info     { background: #0c1a3a; color: #60a5fa; border: 1px solid #1e3a5f; }
+}
