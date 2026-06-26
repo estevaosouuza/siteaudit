@@ -9,11 +9,11 @@ import { createAudit, listAudits, deleteAudit } from '../api/client'
 import type { AuditSummary } from '../types/audit'
 
 const STATUS_CONFIG = {
-  pending:   { icon: Clock,        color: 'text-slate-400',  label: 'Na fila' },
-  running:   { icon: Loader2,      color: 'text-blue-400 animate-spin', label: 'Analisando' },
-  completed: { icon: CheckCircle,  color: 'text-emerald-400', label: 'Concluído' },
-  failed:    { icon: XCircle,      color: 'text-red-400',    label: 'Falhou' },
-  cancelled: { icon: AlertCircle,  color: 'text-amber-400',  label: 'Cancelado' },
+  pending:   { icon: Clock,        color: 'text-slate-400',   iconClass: '',              label: 'Na fila' },
+  running:   { icon: Loader2,      color: 'text-blue-400',    iconClass: 'animate-spin',  label: 'Analisando' },
+  completed: { icon: CheckCircle,  color: 'text-emerald-400', iconClass: '',              label: 'Concluído' },
+  failed:    { icon: XCircle,      color: 'text-red-400',     iconClass: '',              label: 'Falhou' },
+  cancelled: { icon: AlertCircle,  color: 'text-amber-400',   iconClass: '',              label: 'Cancelado' },
 }
 
 function getScoreColor(score: number | null): string {
@@ -50,7 +50,7 @@ function AuditRow({ audit, onDelete, onClick }: {
         <p className="text-sm font-medium text-slate-200 truncate">{audit.url}</p>
         <div className="flex items-center gap-3 mt-0.5">
           <span className={clsx('flex items-center gap-1 text-xs', st.color)}>
-            <Icon size={12} />
+            <Icon size={12} className={st.iconClass} />
             {st.label}
           </span>
           <span className="text-xs text-slate-500">
