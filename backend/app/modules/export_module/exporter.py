@@ -1144,23 +1144,36 @@ class AuditExporter:
         return output.getvalue()
 
     async def _export_pdf(self) -> bytes:
+        import asyncio
+        from concurrent.futures import ThreadPoolExecutor
+
         html_content = self._export_html().decode("utf-8")
-        try:
-            from playwright.async_api import async_playwright
-            async with async_playwright() as p:
-                browser = await p.chromium.launch(headless=True)
-                page = await browser.new_page()
-                await page.set_content(html_content, wait_until="networkidle")
-                pdf_bytes = await page.pdf(
+
+        def _render_pdf_sync() -> bytes:
+            import sys
+            import asyncio as _asyncio
+            if sys.platform == "win32":
+                _asyncio.set_event_loop_policy(_asyncio.WindowsProactorEventLoopPolicy())
+                _asyncio.set_event_loop(_asyncio.ProactorEventLoop())
+            from playwright.sync_api import sync_playwright
+            with sync_playwright() as p:
+                browser = p.chromium.launch(headless=True)
+                page = browser.new_page()
+                page.set_content(html_content, wait_until="domcontentloaded", timeout=60000)
+                page.wait_for_timeout(1500)
+                pdf = page.pdf(
                     format="A4",
                     margin={"top": "12mm", "right": "12mm", "bottom": "12mm", "left": "12mm"},
                     print_background=True,
                     display_header_footer=False,
                 )
-                await browser.close()
-                return pdf_bytes
-        except Exception:
-            return html_content.encode("utf-8")
+                browser.close()
+                return pdf
+
+        loop = asyncio.get_event_loop()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pdf_bytes = await loop.run_in_executor(pool, _render_pdf_sync)
+        return pdf_bytes
 
     async def _export_docx(self) -> bytes:
         try:

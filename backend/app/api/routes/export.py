@@ -3,11 +3,14 @@ from fastapi.responses import FileResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
+import logging
+import traceback
 
 from app.database import get_db
 from app.models.audit import Audit, AuditIssue, AuditStatus
 
 router = APIRouter(prefix="/export", tags=["export"])
+logger = logging.getLogger("siteaudit.export")
 
 EXPORT_FORMATS = ["pdf", "docx", "xlsx", "csv", "json", "html", "markdown"]
 
@@ -37,7 +40,11 @@ async def export_audit(
 
     from app.modules.export_module.exporter import AuditExporter
     exporter = AuditExporter(audit)
-    content, content_type, filename = await exporter.export(format)
+    try:
+        content, content_type, filename = await exporter.export(format)
+    except Exception as exc:
+        logger.error("Erro ao exportar audit %s como %s: %s", audit_id, format, traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Falha na exportação: {type(exc).__name__}: {exc}")
 
     return Response(
         content=content,
