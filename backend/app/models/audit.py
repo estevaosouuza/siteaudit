@@ -86,6 +86,7 @@ class Audit(Base):
     technologies_result: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     lighthouse_result: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     traffic_result: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    uptime_result: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     ai_summary: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
 
     # Options used for this audit

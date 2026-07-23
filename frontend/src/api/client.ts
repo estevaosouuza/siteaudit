@@ -54,6 +54,17 @@ export function deleteAudit(id: number) {
   return request<void>(`/audits/${id}`, { method: 'DELETE' })
 }
 
+export async function uploadUptimeCSV(auditId: number, file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  const res = await fetch(`${BASE}/audits/${auditId}/uptime`, { method: 'POST', body: form })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }))
+    throw new Error(err.detail || `HTTP ${res.status}`)
+  }
+  return res.json()
+}
+
 // ── Export ───────────────────────────────────────────────
 export function getExportUrl(auditId: number, format: string) {
   return `${BASE}/export/${auditId}/${format}`

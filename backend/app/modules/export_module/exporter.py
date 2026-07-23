@@ -258,6 +258,106 @@ ul.bullets li { font-size: 12px; color: #334155; margin-bottom: 4px; }
   {% endif %}
 </div>
 
+<!-- ══════════════ 00 — DISPONIBILIDADE (UPTIME) ══════════════ -->
+{% if uptime %}
+<div class="page-break"></div>
+<div class="section-header">
+  <div class="section-num" style="background:#0369a1;font-size:10px;letter-spacing:0">UP</div>
+  <div>
+    <div class="section-title">Disponibilidade do Site</div>
+    <div class="section-source">Fonte: UptimeRobot — Período: {{ uptime.date_range.start }} a {{ uptime.date_range.end }} ({{ uptime.date_range.days }} dias monitorados)</div>
+  </div>
+  <div class="section-score-badge {{ 'badge-A' if uptime.uptime_pct >= 99.5 else ('badge-C' if uptime.uptime_pct >= 95 else 'badge-F') }}">{{ '%.2f'|format(uptime.uptime_pct) }}%</div>
+</div>
+<div class="content">
+  <p class="h2-sub">Resumo de incidentes</p>
+  <table>
+    <tr><th>Métrica</th><th>Valor</th><th>Observação</th></tr>
+    <tr>
+      <td class="td-metric">Total de incidentes</td>
+      <td class="td-value">{{ uptime.total_incidents }}</td>
+      <td class="td-obs">Eventos de indisponibilidade no período</td>
+    </tr>
+    <tr>
+      <td class="td-metric">Uptime estimado</td>
+      <td class="td-value"><strong>{{ '%.3f'|format(uptime.uptime_pct) }}%</strong></td>
+      <td class="td-obs">{{ 'Excelente — acima de 99,5%' if uptime.uptime_pct >= 99.5 else ('Adequado — acima de 95%' if uptime.uptime_pct >= 95 else 'Crítico — abaixo de 95%') }}</td>
+    </tr>
+    <tr>
+      <td class="td-metric">Tempo total em incidente</td>
+      <td class="td-value">{{ (uptime.duration_stats.total_seconds / 3600)|round(1) }}h</td>
+      <td class="td-obs">{{ uptime.duration_stats.total_seconds }} segundos acumulados</td>
+    </tr>
+    <tr>
+      <td class="td-metric">Duração média por incidente</td>
+      <td class="td-value">{{ (uptime.duration_stats.avg_seconds / 60)|round(1) }} min</td>
+      <td class="td-obs">Mediana: {{ (uptime.duration_stats.median_seconds / 60)|round(1) }} min</td>
+    </tr>
+    <tr>
+      <td class="td-metric">Incidentes prolongados (p95)</td>
+      <td class="td-value">{{ (uptime.duration_stats.p95_seconds / 60)|round(1) }} min</td>
+      <td class="td-obs">Maior incidente: {{ (uptime.duration_stats.max_seconds / 60)|round(1) }} min</td>
+    </tr>
+  </table>
+
+  {% if uptime.causes %}
+  <p class="h2-sub">Causas dos incidentes</p>
+  <table>
+    <tr><th>Motivo</th><th>Ocorrências</th><th>Proporção</th></tr>
+    {% for cause, count in uptime.causes.items() %}
+    <tr>
+      <td class="td-metric">{{ cause }}</td>
+      <td class="td-value">{{ count }}</td>
+      <td class="td-obs">{{ '%.1f'|format(count / uptime.total_incidents * 100) }}%</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+
+  {% if uptime.peak_days or uptime.peak_hours %}
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:8px">
+    {% if uptime.peak_days %}
+    <div>
+      <p class="h2-sub">Dias com mais incidentes</p>
+      <table>
+        <tr><th>Data</th><th>Incidentes</th></tr>
+        {% for day in uptime.peak_days %}
+        <tr><td class="td-metric">{{ day.date }}</td><td class="td-value">{{ day.count }}</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+    {% endif %}
+    {% if uptime.peak_hours %}
+    <div>
+      <p class="h2-sub">Horários de pico (UTC)</p>
+      <table>
+        <tr><th>Horário</th><th>Incidentes</th></tr>
+        {% for h in uptime.peak_hours %}
+        <tr><td class="td-metric">{{ h.label }}</td><td class="td-value">{{ h.count }}</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="reading-box">
+    <div class="reading-title">📖 Leitura para o cliente</div>
+    {% if uptime.uptime_pct >= 99.9 %}
+    <p>O site apresentou <strong>disponibilidade excelente</strong> no período analisado ({{ '%.3f'|format(uptime.uptime_pct) }}%). Os {{ uptime.total_incidents }} incidentes foram pontuais e de curta duração. O padrão de mercado para SLA é 99,9% ("três noves"), e o site está dentro ou acima desse nível.</p>
+    {% elif uptime.uptime_pct >= 99 %}
+    <p>O uptime de <strong>{{ '%.2f'|format(uptime.uptime_pct) }}%</strong> está próximo do padrão aceitável para sites profissionais (SLA de mercado: 99,5%). Os {{ uptime.total_incidents }} incidentes totalizaram {{ (uptime.duration_stats.total_seconds / 3600)|round(1) }}h de indisponibilidade nos {{ uptime.date_range.days }} dias monitorados. Recomendamos acompanhamento contínuo e revisão de infraestrutura para elevar o índice acima de 99,9%.</p>
+    {% else %}
+    <p><strong>Atenção:</strong> O uptime de <strong>{{ '%.2f'|format(uptime.uptime_pct) }}%</strong> está abaixo do SLA padrão de mercado (99,5%). Os {{ uptime.total_incidents }} incidentes causaram {{ (uptime.duration_stats.total_seconds / 3600)|round(1) }}h de indisponibilidade acumulada. Recomendamos revisar a infraestrutura de hospedagem, configurar alertas de monitoramento e avaliar CDN com failover automático para mitigar quedas recorrentes.</p>
+    {% endif %}
+    {% set monitors = uptime.monitors %}
+    {% if monitors %}
+    <p style="margin-top:8px;font-size:11px;color:#64748b">Monitor(es) analisado(s): {% for m in monitors %}{{ m.name }} ({{ m.url }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
 <!-- ══════════════ 01 — PERFORMANCE ══════════════ -->
 {% if perf %}
 <div class="page-break"></div>
@@ -843,6 +943,7 @@ class AuditExporter:
         seo = audit.seo_result or {}
         access = audit.accessibility_result or {}
         sec = audit.security_result or {}
+        uptime = getattr(audit, "uptime_result", None) or {}
         return {
             "url": audit.url,
             "domain": audit.domain,
@@ -870,6 +971,7 @@ class AuditExporter:
             "seo": seo if seo else None,
             "access": access if access else None,
             "sec": sec if sec else None,
+            "uptime": uptime if uptime else None,
             "get_grade": get_grade,
         }
 

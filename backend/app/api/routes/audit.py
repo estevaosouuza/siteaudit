@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Query, UploadFile, File
 from fastapi.responses import StreamingResponse, FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, desc
@@ -203,6 +203,7 @@ async def get_audit(audit_id: int, db: AsyncSession = Depends(get_db)):
         technologies_result=audit.technologies_result,
         lighthouse_result=audit.lighthouse_result,
         traffic_result=audit.traffic_result,
+        uptime_result=audit.uptime_result,
         ai_summary=audit.ai_summary,
         issues=[
             IssueResponse(
@@ -288,3 +289,33 @@ async def delete_audit(audit_id: int, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Audit not found")
     await db.delete(audit)
     _progress.pop(audit_id, None)
+
+
+@router.post("/{audit_id}/uptime")
+async def upload_uptime_csv(
+    audit_id: int,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+):
+    from app.modules.uptime_module.parser import parse_uptime_csv
+
+    result = await db.execute(select(Audit).where(Audit.id == audit_id))
+    audit = result.scalar_one_or_none()
+    if not audit:
+        raise HTTPException(status_code=404, detail="Audit not found")
+
+    if not file.filename or not file.filename.lower().endswith(".csv"):
+        raise HTTPException(status_code=400, detail="Somente arquivos CSV são aceitos")
+
+    content = await file.read()
+    if len(content) > 50 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Arquivo muito grande (máx. 50 MB)")
+
+    uptime_data = parse_uptime_csv(content)
+    if "error" in uptime_data:
+        raise HTTPException(status_code=422, detail=uptime_data["error"])
+
+    audit.uptime_result = uptime_data
+    await db.commit()
+
+    return uptime_data

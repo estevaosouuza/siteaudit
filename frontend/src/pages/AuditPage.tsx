@@ -1,16 +1,16 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft, Download, Shield, Zap, Search, Eye,
   Code, FileCode, Cpu, ChevronRight,
-  AlertTriangle, CheckCircle, Info, Loader2,
+  AlertTriangle, CheckCircle, Info, Loader2, Upload, Activity,
 } from 'lucide-react'
 import {
   RadarChart, PolarGrid, PolarAngleAxis, Radar, ResponsiveContainer,
   BarChart, Bar, XAxis, YAxis, Tooltip, Cell,
 } from 'recharts'
-import { getAudit, getExportUrl } from '../api/client'
+import { getAudit, getExportUrl, uploadUptimeCSV } from '../api/client'
 import { ScoreRing } from '../components/ui/ScoreRing'
 import { ScoreBar } from '../components/ui/ScoreBar'
 import { StatCard } from '../components/ui/StatCard'
@@ -38,7 +38,7 @@ const EXPORT_FORMATS = [
   { id: 'markdown', label: 'Markdown' },
 ]
 
-type Tab = 'overview' | 'seo' | 'performance' | 'security' | 'accessibility' | 'technologies' | 'ai'
+type Tab = 'overview' | 'uptime' | 'seo' | 'performance' | 'security' | 'accessibility' | 'technologies' | 'ai'
 
 function SeverityCount({ count, severity, label }: { count: number | null; severity: Severity; label: string }) {
   if (!count) return null
@@ -123,8 +123,9 @@ export function AuditPage() {
     { name: 'Baixos', value: audit.issues_low ?? 0, color: '#22c55e' },
   ].filter(d => d.value > 0)
 
-  const TABS: { id: Tab; label: string }[] = [
+  const TABS: { id: Tab; label: string; dot?: boolean }[] = [
     { id: 'overview', label: 'Visão Geral' },
+    { id: 'uptime', label: '📡 Disponibilidade', dot: !audit.uptime_result },
     { id: 'seo', label: 'SEO' },
     { id: 'performance', label: 'Performance' },
     { id: 'security', label: 'Segurança' },
@@ -245,13 +246,16 @@ export function AuditPage() {
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
-              className={`px-4 py-2.5 text-sm font-medium transition-colors border-b-2 -mb-px ${
+              className={`relative px-4 py-2.5 text-sm font-medium transition-colors border-b-2 -mb-px ${
                 tab === t.id
                   ? 'text-blue-400 border-blue-500'
                   : 'text-slate-500 border-transparent hover:text-slate-300'
               }`}
             >
               {t.label}
+              {t.dot && (
+                <span className="absolute top-1.5 right-1 w-1.5 h-1.5 rounded-full bg-amber-400" title="Dados não carregados" />
+              )}
             </button>
           ))}
         </div>
@@ -260,6 +264,7 @@ export function AuditPage() {
       {/* Tab content */}
       <div>
         {tab === 'overview' && <OverviewTab audit={audit} barData={barData} auditId={auditId} />}
+        {tab === 'uptime' && <UptimeTab data={audit.uptime_result} auditId={auditId} />}
         {tab === 'seo' && <SEOTab data={audit.seo_result} />}
         {tab === 'performance' && <PerformanceTab data={audit.performance_result} />}
         {tab === 'security' && <SecurityTab data={audit.security_result} />}
@@ -272,6 +277,284 @@ export function AuditPage() {
 }
 
 // ── Sub-tabs ────────────────────────────────────────────────────────────────
+
+// ── Uptime Tab ───────────────────────────────────────────────────────────────
+
+interface UptimeDurationStats {
+  avg_seconds: number
+  median_seconds: number
+  p95_seconds: number
+  min_seconds: number
+  max_seconds: number
+  total_seconds: number
+}
+
+interface UptimeData {
+  total_incidents: number
+  date_range: { start: string; end: string; days: number }
+  causes: Record<string, number>
+  duration_stats: UptimeDurationStats
+  peak_days: { date: string; count: number }[]
+  peak_hours: { hour: number; label: string; count: number }[]
+  monitors: { name: string; url: string }[]
+  uptime_pct: number
+}
+
+function fmtSeconds(s: number): string {
+  if (s < 60) return `${s}s`
+  if (s < 3600) return `${(s / 60).toFixed(1)} min`
+  return `${(s / 3600).toFixed(1)}h`
+}
+
+function UptimeStatCard({ label, value, sub, color }: { label: string; value: string; sub?: string; color?: string }) {
+  return (
+    <div className="card p-4">
+      <p className="text-xs text-slate-500 font-medium uppercase tracking-wide mb-1">{label}</p>
+      <p className="text-2xl font-bold" style={{ color: color ?? '#e2e8f0' }}>{value}</p>
+      {sub && <p className="text-xs text-slate-500 mt-0.5">{sub}</p>}
+    </div>
+  )
+}
+
+function UptimeTab({ data, auditId }: { data: Record<string, unknown> | null; auditId: number }) {
+  const qc = useQueryClient()
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  const [dragging, setDragging] = useState(false)
+
+  async function handleFile(file: File) {
+    if (!file.name.toLowerCase().endsWith('.csv')) {
+      setUploadError('Apenas arquivos .csv são aceitos.')
+      return
+    }
+    setUploading(true)
+    setUploadError(null)
+    try {
+      await uploadUptimeCSV(auditId, file)
+      qc.invalidateQueries({ queryKey: ['audit', auditId] })
+    } catch (e: unknown) {
+      setUploadError(e instanceof Error ? e.message : 'Erro ao processar o arquivo.')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  if (!data) {
+    return (
+      <div className="space-y-4">
+        <div className="card p-8 text-center">
+          <Activity size={40} className="mx-auto mb-4 text-slate-600" />
+          <h3 className="text-base font-semibold text-slate-300 mb-2">Dados de Disponibilidade (UptimeRobot)</h3>
+          <p className="text-sm text-slate-500 mb-6 max-w-md mx-auto">
+            Importe o CSV de incidentes exportado do UptimeRobot para visualizar métricas de uptime, padrões de queda e análise no relatório PDF.
+          </p>
+          <div
+            className={`border-2 border-dashed rounded-xl p-8 transition-colors cursor-pointer ${
+              dragging ? 'border-blue-500 bg-blue-500/5' : 'border-slate-700 hover:border-slate-500'
+            }`}
+            onClick={() => fileRef.current?.click()}
+            onDragOver={e => { e.preventDefault(); setDragging(true) }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={e => {
+              e.preventDefault()
+              setDragging(false)
+              const f = e.dataTransfer.files[0]
+              if (f) handleFile(f)
+            }}
+          >
+            {uploading ? (
+              <div className="flex flex-col items-center gap-2 text-blue-400">
+                <Loader2 size={28} className="animate-spin" />
+                <p className="text-sm">Processando CSV...</p>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-2 text-slate-500">
+                <Upload size={28} />
+                <p className="text-sm font-medium text-slate-300">Arraste o arquivo CSV aqui</p>
+                <p className="text-xs">ou clique para selecionar</p>
+                <p className="text-xs text-slate-600 mt-2">Formato: export do UptimeRobot (.csv)</p>
+              </div>
+            )}
+          </div>
+          <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={e => {
+            const f = e.target.files?.[0]
+            if (f) handleFile(f)
+            e.target.value = ''
+          }} />
+          {uploadError && (
+            <p className="mt-3 text-sm text-red-400">{uploadError}</p>
+          )}
+        </div>
+        <div className="card p-4">
+          <p className="text-xs text-slate-500 font-semibold uppercase tracking-wide mb-2">Como exportar do UptimeRobot</p>
+          <ol className="text-sm text-slate-400 space-y-1 list-decimal list-inside">
+            <li>Acesse seu painel no UptimeRobot</li>
+            <li>Vá em <span className="text-slate-300">Logs → My Logs</span></li>
+            <li>Selecione o período desejado</li>
+            <li>Clique em <span className="text-slate-300">Export → CSV</span></li>
+          </ol>
+        </div>
+      </div>
+    )
+  }
+
+  const u = data as unknown as UptimeData
+  const uptimeColor = u.uptime_pct >= 99.5 ? '#34d399' : u.uptime_pct >= 95 ? '#fbbf24' : '#f87171'
+  const topCauses = Object.entries(u.causes).sort(([, a], [, b]) => b - a)
+
+  return (
+    <div className="space-y-6">
+      {/* Key metrics */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <UptimeStatCard
+          label="Uptime"
+          value={`${u.uptime_pct.toFixed(3)}%`}
+          sub={`${u.date_range.days} dias monitorados`}
+          color={uptimeColor}
+        />
+        <UptimeStatCard
+          label="Total de incidentes"
+          value={String(u.total_incidents)}
+          sub={`${u.date_range.start} – ${u.date_range.end}`}
+        />
+        <UptimeStatCard
+          label="Tempo total em queda"
+          value={fmtSeconds(u.duration_stats.total_seconds)}
+          sub={`${u.duration_stats.total_seconds.toLocaleString()} segundos`}
+        />
+        <UptimeStatCard
+          label="Duração média"
+          value={fmtSeconds(Math.round(u.duration_stats.avg_seconds))}
+          sub={`Mediana: ${fmtSeconds(Math.round(u.duration_stats.median_seconds))}`}
+        />
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-6">
+        {/* Causes breakdown */}
+        {topCauses.length > 0 && (
+          <div className="card p-5">
+            <h3 className="text-sm font-semibold text-slate-300 mb-4">Causas dos Incidentes</h3>
+            <div className="space-y-2">
+              {topCauses.map(([cause, count]) => {
+                const pct = (count / u.total_incidents) * 100
+                return (
+                  <div key={cause}>
+                    <div className="flex justify-between text-xs mb-1">
+                      <span className="text-slate-300">{cause}</span>
+                      <span className="text-slate-500">{count} ({pct.toFixed(1)}%)</span>
+                    </div>
+                    <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                      <div className="h-full bg-blue-500 rounded-full" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Duration stats */}
+        <div className="card p-5">
+          <h3 className="text-sm font-semibold text-slate-300 mb-4">Duração dos Incidentes</h3>
+          <div className="space-y-2">
+            {[
+              { label: 'Menor incidente', value: fmtSeconds(u.duration_stats.min_seconds) },
+              { label: 'Duração mediana', value: fmtSeconds(Math.round(u.duration_stats.median_seconds)) },
+              { label: 'Duração média', value: fmtSeconds(Math.round(u.duration_stats.avg_seconds)) },
+              { label: 'Percentil 95 (p95)', value: fmtSeconds(Math.round(u.duration_stats.p95_seconds)) },
+              { label: 'Maior incidente', value: fmtSeconds(u.duration_stats.max_seconds), color: '#f87171' },
+            ].map(row => (
+              <div key={row.label} className="flex justify-between items-center py-1.5 border-b border-slate-800 last:border-0">
+                <span className="text-xs text-slate-400">{row.label}</span>
+                <span className="text-sm font-semibold" style={{ color: row.color ?? '#e2e8f0' }}>{row.value}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Peak days */}
+        {u.peak_days.length > 0 && (
+          <div className="card p-5">
+            <h3 className="text-sm font-semibold text-slate-300 mb-4">Dias com Mais Incidentes</h3>
+            <div className="space-y-2">
+              {u.peak_days.map((d, i) => (
+                <div key={d.date} className="flex items-center gap-3">
+                  <span className="text-xs text-slate-600 w-4">{i + 1}.</span>
+                  <div className="flex-1">
+                    <div className="flex justify-between text-xs mb-1">
+                      <span className="text-slate-300">{d.date}</span>
+                      <span className="text-slate-500">{d.count} incidentes</span>
+                    </div>
+                    <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
+                      <div className="h-full bg-orange-500 rounded-full"
+                        style={{ width: `${(d.count / u.peak_days[0].count) * 100}%` }} />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Peak hours */}
+        {u.peak_hours.length > 0 && (
+          <div className="card p-5">
+            <h3 className="text-sm font-semibold text-slate-300 mb-4">Horários de Pico (UTC)</h3>
+            <div className="space-y-2">
+              {u.peak_hours.map((h, i) => (
+                <div key={h.hour} className="flex items-center gap-3">
+                  <span className="text-xs text-slate-600 w-4">{i + 1}.</span>
+                  <div className="flex-1">
+                    <div className="flex justify-between text-xs mb-1">
+                      <span className="text-slate-300">{h.label}</span>
+                      <span className="text-slate-500">{h.count} incidentes</span>
+                    </div>
+                    <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
+                      <div className="h-full bg-amber-500 rounded-full"
+                        style={{ width: `${(h.count / u.peak_hours[0].count) * 100}%` }} />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Monitors + re-upload */}
+      <div className="flex flex-col sm:flex-row gap-4">
+        {u.monitors.length > 0 && (
+          <div className="card p-4 flex-1">
+            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wide mb-2">Monitor(es)</p>
+            {u.monitors.map(m => (
+              <div key={m.url} className="text-sm text-slate-300">
+                <span className="font-medium">{m.name}</span>
+                <span className="text-slate-500 ml-2 text-xs">{m.url}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="card p-4 flex items-center gap-3">
+          <button
+            onClick={() => fileRef.current?.click()}
+            className="flex items-center gap-2 px-4 py-2 text-sm bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-colors"
+          >
+            <Upload size={14} />
+            Substituir CSV
+          </button>
+          <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={e => {
+            const f = e.target.files?.[0]
+            if (f) handleFile(f)
+            e.target.value = ''
+          }} />
+          {uploading && <Loader2 size={16} className="animate-spin text-blue-400" />}
+          {uploadError && <p className="text-xs text-red-400">{uploadError}</p>}
+        </div>
+      </div>
+    </div>
+  )
+}
 
 function OverviewTab({ audit, barData, auditId }: { audit: AuditDetail; barData: { name: string; value: number; color: string }[]; auditId: number }) {
   return (
@@ -385,7 +668,6 @@ function SEOTab({ data }: { data: Record<string, unknown> | null }) {
   const images = hp.images as Record<string, any> ?? {}
   const sitemap = data.sitemap as Record<string, any> ?? {}
   const robots = data.robots as Record<string, any> ?? {}
-  const summary = data.issues_summary as Record<string, any> ?? {}
 
   function titleStatus() {
     if (title.missing) return { color: 'text-red-400', text: 'Ausente', bg: 'bg-red-950/30 border-red-800/30' }
@@ -585,18 +867,6 @@ function AccessibilityTab({ data }: { data: Record<string, unknown> | null }) {
           <p className="text-xs text-slate-500 mt-1">Poucos problemas encontrados na análise estática.</p>
         </div>
       )}
-    </div>
-  )
-}
-
-function ModuleTab({ data, title }: { data: Record<string, unknown> | null; title: string }) {
-  if (!data) return <p className="text-sm text-slate-500 py-4">Módulo {title} não executado.</p>
-  return (
-    <div className="card p-5">
-      <h3 className="text-sm font-semibold text-slate-300 mb-4">{title}</h3>
-      <pre className="text-xs text-slate-400 overflow-auto max-h-96 bg-slate-950 p-4 rounded-lg">
-        {JSON.stringify(data, null, 2)}
-      </pre>
     </div>
   )
 }

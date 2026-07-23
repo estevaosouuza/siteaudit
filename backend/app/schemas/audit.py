@@ -141,6 +141,7 @@ class AuditResponse(AuditSummary):
     technologies_result: Optional[Any] = None
     lighthouse_result: Optional[Any] = None
     traffic_result: Optional[Any] = None
+    uptime_result: Optional[Any] = None
     ai_summary: Optional[Any] = None
     issues: list[IssueResponse] = []
 

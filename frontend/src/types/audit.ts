@@ -92,6 +92,7 @@ export interface AuditDetail extends AuditSummary {
   technologies_result: Record<string, unknown> | null
   lighthouse_result: Record<string, unknown> | null
   traffic_result: Record<string, unknown> | null
+  uptime_result: Record<string, unknown> | null
   ai_summary: Record<string, unknown> | null
   issues: Issue[]
 }
