@@ -1,4 +1,6 @@
-﻿# SiteAudit Pro
+[English](README.md) · **Português**
+
+# SiteAudit Pro
 
 Ferramenta completa de auditoria técnica de sites com painel visual, rastreamento de páginas, análise em 18 módulos e exportação de relatórios profissionais em PDF, DOCX, XLSX, CSV, HTML, Markdown e JSON.
 
@@ -29,18 +31,18 @@ Ferramenta completa de auditoria técnica de sites com painel visual, rastreamen
 ### Frontend
 | Camada | Stack |
 |--------|-------|
-| UI | React 18 · TypeScript · Vite |
+| UI | React 19 · TypeScript · Vite |
 | Estilo | Tailwind CSS |
 | Estado | TanStack Query (React Query) |
 | Gráficos | Recharts |
-| Roteamento | React Router v6 |
+| Roteamento | React Router v7 |
 
 ---
 
 ## Estrutura do projeto
 
 ```
-auditorSEO/
+siteaudit/
 ├── backend/
 │   ├── app/
 │   │   ├── api/routes/        # Endpoints FastAPI (audits, export, history)
@@ -129,8 +131,8 @@ DATABASE_URL=sqlite+aiosqlite:///./siteaudit.db
 ANTHROPIC_API_KEY=sk-ant-...
 
 # Configurações do crawler
-MAX_PAGES_DEFAULT=200
-MAX_DEPTH_DEFAULT=5
+CRAWLER_MAX_PAGES=500
+CRAWLER_MAX_DEPTH=10
 ```
 
 ---
@@ -205,7 +207,7 @@ GET    /api/v1/history/{domain}/compare     Comparar duas auditorias
 
 ## Licença
 
-MIT License — sinta-se livre para usar, modificar e distribuir.
+[MIT License](LICENSE): sinta-se livre para usar, modificar e distribuir.
 
 ---
 
